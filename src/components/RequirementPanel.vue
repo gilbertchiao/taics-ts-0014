@@ -3,12 +3,14 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { X, Info, Link2, ChevronRight } from '@lucide/vue';
 import { isReqRequired, notesFor } from '../lib/standard.js';
+import { toChinese } from '../lib/profile.js';
 
 const props = defineProps({
   index: { type: Object, required: true },
   level: { type: [String, Number], required: true },
   target: { type: Object, required: true },
   sourceNotes: { type: Array, default: () => [] },
+  basePart: { type: Number, default: 1 },
 });
 
 const emit = defineEmits(['open', 'close']);
@@ -44,7 +46,7 @@ const view = computed(() => {
     item: entry.item,
     dimension: entry.dimension,
     main: entry.req,
-    others: entry.item.requirements.filter((req) => req.id !== id),
+    others: entry.item.requirements.filter((req) => req.key !== id),
   };
 });
 
@@ -59,16 +61,21 @@ const itemNotes = computed(() =>
   view.value?.item ? notesFor(props.sourceNotes, 'item', view.value.item.id) : [],
 );
 
-function levelsOf(reqId) {
-  return props.index.reqs.get(reqId)?.levels ?? [];
+function levelsOf(reqKey) {
+  return props.index.reqs.get(reqKey)?.levels ?? [];
 }
 
-function isDimmed(reqId) {
-  return !isReqRequired(props.index, reqId, props.level);
+function isDimmed(reqKey) {
+  return !isReqRequired(props.index, reqKey, props.level);
 }
 
-function reqNotes(reqId) {
-  return notesFor(props.sourceNotes, 'req', reqId);
+function reqNotes(reqKey) {
+  return notesFor(props.sourceNotes, 'req', reqKey);
+}
+
+/** 來自疊加文件（如第二部）的要求標示出處；基礎文件的要求不標 */
+function partLabel(req) {
+  return req.part === props.basePart ? '' : `第${toChinese(req.part)}部`;
 }
 
 /** 引用對象的顯示名稱與展開後的內容 */
@@ -124,8 +131,16 @@ watch(
         <p v-else-if="view" class="breadcrumb">附錄（{{ view.appendix.kind }}）</p>
         <h2 id="panel-heading" ref="headingRef" tabindex="-1" class="panel-title">
           {{ heading }}
+          <span v-if="view?.kind === 'req' && partLabel(view.main)" class="part-tag">
+            {{ partLabel(view.main) }}
+          </span>
           <template v-if="view?.kind === 'req'">
-            <span v-for="lv in levelsOf(view.main.id)" :key="lv" class="level-tag" :data-level="lv">
+            <span
+              v-for="lv in levelsOf(view.main.key)"
+              :key="lv"
+              class="level-tag"
+              :data-level="lv"
+            >
               {{ lv }} 級
             </span>
           </template>
@@ -154,12 +169,12 @@ watch(
         </p>
 
         <!-- 被選取的那一條要求 -->
-        <section v-if="view.main" class="main-req" :class="{ dimmed: isDimmed(view.main.id) }">
+        <section v-if="view.main" class="main-req" :class="{ dimmed: isDimmed(view.main.key) }">
           <p class="text main-text">{{ view.main.text }}</p>
-          <p v-if="isDimmed(view.main.id)" class="hint">
+          <p v-if="isDimmed(view.main.key)" class="hint">
             此條屬於較高等級，不在目前選定的 {{ level }} 級範圍內。
           </p>
-          <p v-for="note in reqNotes(view.main.id)" :key="note" class="source-note">
+          <p v-for="note in reqNotes(view.main.key)" :key="note" class="source-note">
             <Info :size="18" aria-hidden="true" />
             <span><strong>原文註記</strong>　{{ note }}</span>
           </p>
@@ -195,15 +210,21 @@ watch(
             {{ view.main ? '同分項的其他要求' : '此分項的全部要求' }}
           </h3>
           <ul class="req-items">
-            <li v-for="req in view.others" :key="req.id" :class="{ dimmed: isDimmed(req.id) }">
+            <li v-for="req in view.others" :key="req.key" :class="{ dimmed: isDimmed(req.key) }">
               <button
                 type="button"
                 class="req-item"
-                @click="emit('open', { type: 'req', id: req.id })"
+                @click="emit('open', { type: 'req', id: req.key })"
               >
                 <span class="req-item-head">
                   <span class="req-id">{{ req.id }}</span>
-                  <span v-for="lv in levelsOf(req.id)" :key="lv" class="level-tag" :data-level="lv">
+                  <span v-if="partLabel(req)" class="part-tag">{{ partLabel(req) }}</span>
+                  <span
+                    v-for="lv in levelsOf(req.key)"
+                    :key="lv"
+                    class="level-tag"
+                    :data-level="lv"
+                  >
                     {{ lv }} 級
                   </span>
                 </span>
@@ -381,6 +402,17 @@ summary {
 .req-id {
   font-family: var(--font-mono);
   font-weight: 700;
+}
+
+.part-tag {
+  padding: 0 0.4em;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  color: var(--accent);
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.6;
 }
 
 .req-items {

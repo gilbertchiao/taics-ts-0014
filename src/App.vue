@@ -1,21 +1,37 @@
 <script setup>
 // 主畫面：以「表 1 安全要求等級總表」為操作標的，畫面狀態與網址 hash 同步
 import { computed, onBeforeUnmount, onMounted, reactive } from 'vue';
+import { Info } from '@lucide/vue';
 import part1 from './data/part1.json';
-import { buildIndex, countRequired } from './lib/standard.js';
+import part2 from './data/part2.json';
+import { buildIndex, countRequired, targetExists } from './lib/standard.js';
+import { buildProfile } from './lib/profile.js';
 import { formatHash, parseHash } from './lib/route.js';
+import ProfileSelector from './components/ProfileSelector.vue';
 import LevelSelector from './components/LevelSelector.vue';
 import SummaryTable from './components/SummaryTable.vue';
 import RequirementPanel from './components/RequirementPanel.vue';
 import SiteFooter from './components/SiteFooter.vue';
 
-const data = part1;
-const index = buildIndex(data);
+// 檢視：1 = 一般要求（第一部），2 = 網路攝影機（第一部＋第二部）
+const profiles = {
+  1: buildProfile(part1),
+  2: buildProfile(part1, part2),
+};
+const indexes = Object.fromEntries(
+  Object.entries(profiles).map(([id, profile]) => [id, buildIndex(profile)]),
+);
+const profileOptions = Object.values(profiles).map(({ id, label }) => ({ id, label }));
 
-const state = reactive(parseHash(window.location.hash, index));
+const state = reactive(parseHash(window.location.hash, indexes));
 
-const totalCount = index.reqs.size;
-const requiredCount = computed(() => countRequired(index, state.level));
+const profile = computed(() => profiles[state.part]);
+const index = computed(() => indexes[state.part]);
+const totalCount = computed(() => index.value.reqs.size);
+const requiredCount = computed(() => countRequired(index.value, state.level));
+const documentLine = computed(() =>
+  profile.value.documents.map((doc) => `${doc.docId} ${doc.version}`).join(' ＋ '),
+);
 
 /** 更新狀態並寫回網址；網址才是唯一的狀態來源，方便分享連結與上一頁 */
 function navigate(patch) {
@@ -28,8 +44,14 @@ function navigate(patch) {
   }
 }
 
+/** 切換裝置時保留等級；開啟中的內容若不在新檢視中就關閉面板 */
+function selectProfile(part) {
+  const target = targetExists(indexes[part], state.target) ? state.target : null;
+  navigate({ part, target });
+}
+
 function syncFromHash() {
-  Object.assign(state, parseHash(window.location.hash, index));
+  Object.assign(state, parseHash(window.location.hash, indexes));
 }
 
 function onKeydown(event) {
@@ -51,23 +73,33 @@ onBeforeUnmount(() => {
   <div class="layout" :class="{ 'has-panel': state.target }">
     <main class="main">
       <header class="site-header">
-        <p class="doc-id">{{ data.docId }} {{ data.version }}</p>
-        <h1>影像監控系統資安標準<span class="part">第一部：一般要求</span></h1>
+        <p class="doc-id">{{ documentLine }}</p>
+        <h1>
+          影像監控系統資安標準<span class="part">{{ profile.subtitle }}</span>
+        </h1>
         <p class="lead">
           互動式檢視（非官方）。點選總表中的要求編號或分項名稱，查看完整內容；選擇安全等級可標示該等級需符合的全部要求（較高等級須先滿足較低等級）。
         </p>
       </header>
 
-      <LevelSelector
-        class="controls"
-        :level="state.level"
-        :required-count="requiredCount"
-        :total-count="totalCount"
-        @select="(level) => navigate({ level })"
-      />
+      <div class="controls">
+        <ProfileSelector :profiles="profileOptions" :current="state.part" @select="selectProfile" />
+        <LevelSelector
+          :level="state.level"
+          :required-count="requiredCount"
+          :total-count="totalCount"
+          @select="(level) => navigate({ level })"
+        />
+      </div>
+
+      <p v-if="profile.notice" class="notice">
+        <Info :size="20" aria-hidden="true" />
+        <span>{{ profile.notice }}</span>
+      </p>
 
       <SummaryTable
-        :data="data"
+        :data="profile"
+        :index="index"
         :level="state.level"
         :target="state.target"
         @open="(target) => navigate({ target })"
@@ -76,14 +108,14 @@ onBeforeUnmount(() => {
       <section class="dimensions" aria-labelledby="dimensions-heading">
         <h2 id="dimensions-heading">安全構面說明</h2>
         <dl>
-          <div v-for="dimension in data.dimensions" :key="dimension.id">
+          <div v-for="dimension in profile.dimensions" :key="dimension.id">
             <dt>{{ dimension.name }}</dt>
             <dd>{{ dimension.description }}</dd>
           </div>
         </dl>
       </section>
 
-      <SiteFooter :data="data" />
+      <SiteFooter :data="profile" />
     </main>
 
     <div v-if="state.target" class="panel-slot">
@@ -91,7 +123,8 @@ onBeforeUnmount(() => {
         :index="index"
         :level="state.level"
         :target="state.target"
-        :source-notes="data.sourceNotes"
+        :source-notes="profile.sourceNotes"
+        :base-part="profile.basePart"
         @open="(target) => navigate({ target })"
         @close="navigate({ target: null })"
       />
@@ -151,7 +184,26 @@ h1 {
 }
 
 .controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
   margin-bottom: 1rem;
+}
+
+/* 合併檢視的說明：這是本站的整理，不是原文樣貌 */
+.notice {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  padding: 0.6rem 0.85rem;
+  border-radius: 8px;
+  background: var(--note-bg);
+  color: var(--note);
+  font-size: 0.95rem;
+}
+.notice svg {
+  flex: none;
+  margin-top: 0.3rem;
 }
 
 .dimensions {

@@ -1,8 +1,14 @@
 import { DEFAULT_STATE, formatHash, parseHash } from '../src/lib/route.js';
 import { buildIndex } from '../src/lib/standard.js';
-import { loadPart1 } from './helpers.js';
+import { buildProfile } from '../src/lib/profile.js';
+import { loadPart1, loadPart2 } from './helpers.js';
 
-const index = buildIndex(loadPart1());
+const part1 = loadPart1();
+// 各檢視的索引：1 = 一般要求，2 = 網路攝影機（第一部＋第二部）
+const index = {
+  1: buildIndex(buildProfile(part1)),
+  2: buildIndex(buildProfile(part1, loadPart2())),
+};
 
 describe('parseHash', () => {
   test('解析等級與要求', () => {
@@ -36,7 +42,8 @@ describe('parseHash', () => {
     ['亂碼', '#/whatever'],
     ['非法等級', '#/p1/level/4'],
     ['等級為 0', '#/p1/level/0/req/5.1.1.1'],
-    ['不支援的部', '#/p2/level/1/req/5.1.1.2'],
+    ['不存在的檢視', '#/p9/level/1/req/5.1.1.1'],
+    ['檢視編號為 0', '#/p0/level/1'],
     ['夾帶標籤', '#/p1/level/1/req/<script>'],
     ['undefined', undefined],
   ])('%s 回到預設畫面', (_name, hash) => {
@@ -64,6 +71,31 @@ describe('parseHash', () => {
   });
 });
 
+describe('網路攝影機檢視（p2）', () => {
+  test('第二部新增的要求以 p2: 前綴識別', () => {
+    expect(parseHash('#/p2/level/2/req/p2:5.5.1.2', index)).toEqual({
+      part: 2,
+      level: 2,
+      target: { type: 'req', id: 'p2:5.5.1.2' },
+    });
+  });
+
+  test('同編號的第一部要求在此檢視中仍以原編號開啟', () => {
+    expect(parseHash('#/p2/level/1/req/5.5.1.2', index).target).toEqual({
+      type: 'req',
+      id: '5.5.1.2',
+    });
+  });
+
+  test('第二部的要求不存在於一般要求檢視', () => {
+    expect(parseHash('#/p1/level/2/req/p2:5.5.1.2', index)).toEqual({
+      part: 1,
+      level: 2,
+      target: null,
+    });
+  });
+});
+
 describe('formatHash', () => {
   test('有無目標', () => {
     expect(formatHash({ part: 1, level: 'all', target: null })).toBe('#/p1/level/all');
@@ -78,6 +110,8 @@ describe('formatHash', () => {
     '#/p1/level/2/req/5.2.3.3',
     '#/p1/level/3/item/5.4.2',
     '#/p1/level/1/appendix/C',
+    '#/p2/level/3/req/p2:5.3.2.2',
+    '#/p2/level/all/item/5.1.1',
   ])('%s 可往返', (hash) => {
     expect(formatHash(parseHash(hash, index))).toBe(hash);
   });

@@ -4,7 +4,8 @@ export const LEVELS = [1, 2, 3];
 
 /**
  * 建立查詢索引。
- * - reqs：要求編號 -> { req, item, dimension, levels }，levels 為該條在總表出現的所有等級（由小到大）
+ * - reqs：要求的 key -> { req, item, dimension, levels }，levels 為該條在總表出現的所有等級（由小到大）
+ *   key 由 buildProfile 產生（第一部沿用編號，其他部為 p<部>:<編號>）；未經 buildProfile 的原始資料則退回用編號
  * - items：分項編號 -> { item, dimension }
  * - appendices：附錄代號 -> 附錄
  */
@@ -18,8 +19,9 @@ export function buildIndex(data) {
       items.set(item.id, { item, dimension });
       for (const req of item.requirements) {
         // 同一編號可能列於多個等級（例如 5.2.1.1 同時在 1 級與 2 級）
-        const levels = LEVELS.filter((level) => item.levels[String(level)].includes(req.id));
-        reqs.set(req.id, { req, item, dimension, levels });
+        const key = req.key ?? req.id;
+        const levels = LEVELS.filter((level) => item.levels[String(level)].includes(key));
+        reqs.set(key, { req, item, dimension, levels });
       }
     }
   }

@@ -73,7 +73,14 @@ export function validateData(data) {
         if (!req.id.startsWith(`${item.id}.`)) {
           errors.push(`要求 ${req.id} 不屬於分項 ${item.id}`);
         }
-        if (!listedInTable.has(req.id)) errors.push(`條文 ${req.id} 未列於總表任何等級`);
+        // 「依循基礎文件」的條文（baseRef）在原總表該格為「-」，不應列入等級欄位
+        if (req.baseRef) {
+          if (listedInTable.has(req.id)) {
+            errors.push(`條文 ${req.id} 是依循基礎文件的條文，不應列於等級欄位`);
+          }
+        } else if (!listedInTable.has(req.id)) {
+          errors.push(`條文 ${req.id} 未列於總表任何等級`);
+        }
         if (!isNonEmptyString(req.text)) errors.push(`條文 ${req.id} 內容為空`);
 
         for (const ref of req.refs ?? []) {
@@ -93,6 +100,51 @@ export function validateData(data) {
     const target = sourceNote.target ?? {};
     if (!REF_TYPES.includes(target.type) || !refExists(target)) {
       errors.push(`原文註記的對象不存在：${target.type} ${target.id}`);
+    }
+  }
+
+  return errors;
+}
+
+/**
+ * 跨檔檢查：overlay（如第二部）疊在 base（第一部）上是否成立。
+ * - overlay 宣告的 basePart 必須是 base
+ * - 每個 baseRef 指向的 base 分項都存在，且與條文所在的分項同編號
+ * - base 的每個分項都被 overlay 的「依循」條文涵蓋（合併檢視的依據）
+ */
+export function validateOverlay(base, overlay) {
+  const errors = [];
+
+  if (overlay.basePart !== base.part) {
+    errors.push(`第 ${overlay.part} 部的 basePart 應為 ${base.part}`);
+  }
+
+  const baseItemIds = new Set(
+    base.dimensions.flatMap((dimension) => dimension.items.map((item) => item.id)),
+  );
+  const covered = new Set();
+
+  for (const dimension of overlay.dimensions) {
+    for (const item of dimension.items) {
+      for (const req of item.requirements) {
+        if (!req.baseRef) continue;
+        if (req.baseRef.part !== base.part || !baseItemIds.has(req.baseRef.item)) {
+          errors.push(`第 ${overlay.part} 部 ${req.id} 依循的分項不存在：${req.baseRef.item}`);
+        } else if (req.baseRef.item !== item.id) {
+          // 合併是依分項編號進行的，依循的對象必須就是同編號的分項，否則檢視宣稱的依循關係不成立
+          errors.push(
+            `第 ${overlay.part} 部 ${req.id} 位於分項 ${item.id}，卻依循分項 ${req.baseRef.item}`,
+          );
+        } else {
+          covered.add(req.baseRef.item);
+        }
+      }
+    }
+  }
+
+  for (const itemId of baseItemIds) {
+    if (!covered.has(itemId)) {
+      errors.push(`第 ${base.part} 部分項 ${itemId} 未被第 ${overlay.part} 部的依循條文涵蓋`);
     }
   }
 

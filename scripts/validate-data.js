@@ -2,9 +2,13 @@
 // 用法：npm run validate
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { validateData } from '../src/lib/validateData.js';
+import { validateData, validateOverlay } from '../src/lib/validateData.js';
 
-const FILES = ['part1.json'];
+const FILES = ['part1.json', 'part2.json'];
+// 疊加關係：[基礎文件, 疊加文件]
+const OVERLAYS = [['part1.json', 'part2.json']];
+
+const loaded = new Map();
 
 let failed = false;
 
@@ -20,6 +24,8 @@ for (const file of FILES) {
     continue;
   }
 
+  loaded.set(file, data);
+
   const errors = validateData(data);
   if (errors.length > 0) {
     failed = true;
@@ -29,7 +35,20 @@ for (const file of FILES) {
     const count = data.dimensions
       .flatMap((dimension) => dimension.items)
       .reduce((sum, item) => sum + item.requirements.length, 0);
-    console.log(`[validate] ${file} 通過（${count} 條要求）`);
+    console.log(`[validate] ${file} 通過（${count} 條條文）`);
+  }
+}
+
+for (const [baseFile, overlayFile] of OVERLAYS) {
+  if (!loaded.has(baseFile) || !loaded.has(overlayFile)) continue; // 讀檔失敗已在上面回報
+
+  const errors = validateOverlay(loaded.get(baseFile), loaded.get(overlayFile));
+  if (errors.length > 0) {
+    failed = true;
+    console.error(`[validate] ${overlayFile} 疊加於 ${baseFile} 有 ${errors.length} 個問題：`);
+    for (const message of errors) console.error(`  - ${message}`);
+  } else {
+    console.log(`[validate] ${overlayFile} 疊加於 ${baseFile} 通過`);
   }
 }
 

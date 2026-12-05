@@ -13,17 +13,20 @@
 需要系統已安裝 poppler 的 pdftotext。
 """
 
-import argparse
-import hashlib
-import json
-import logging
 import re
-import subprocess
 import sys
 from pathlib import Path
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-log = logging.getLogger("extract-part1")
+from taics_extract import (
+    LIST_ITEM,
+    detect_refs,
+    join_paragraphs,
+    log,
+    parse_body,
+    pdf_lines,
+    run_cli,
+    sort_key,
+)
 
 # ---- 來源資訊 ---------------------------------------------------------------
 
@@ -203,105 +206,12 @@ SOURCE_NOTES = [
     },
 ]
 
-# ---- 文字處理 ---------------------------------------------------------------
-
-REQ_LINE = re.compile(r"^(5\.\d\.\d\.\d+)\s+(.*)$")
-LIST_ITEM = re.compile(r"^\([a-z]\)\s")
-ASCII_WORD_CHAR = re.compile(r"[A-Za-z0-9]")
-NO_SPACE_AROUND = set("，。、；：「」（）()！？")
-
-
-def sha256_of(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def pdf_lines(pdf: Path, first: int, last: int) -> list[str]:
-    """取出指定頁範圍的文字行，去掉頁首、頁碼與空行。"""
-    try:
-        result = subprocess.run(
-            ["pdftotext", "-f", str(first), "-l", str(last), str(pdf), "-"],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-    except FileNotFoundError:
-        log.error("找不到 pdftotext，請先安裝 poppler")
-        sys.exit(2)
-    except subprocess.CalledProcessError as error:
-        log.error("pdftotext 執行失敗：%s", error.stderr.strip())
-        sys.exit(2)
-
-    lines = []
-    for raw in result.stdout.replace("\f", "\n").split("\n"):
-        line = raw.strip()
-        if not line or line == PAGE_HEADER or re.fullmatch(r"\d{1,3}", line):
-            continue
-        lines.append(line)
-    return lines
-
-
-def join_wrapped(parts: list[str]) -> str:
-    """接合因排版而斷開的行。
-
-    原文在中文與英數字之間留有空白，因此斷行兩側只要有一側是英數字
-    （且另一側不是全形標點）就補回一個空白，其餘直接相連。
-    """
-    text = ""
-    for part in parts:
-        if not text:
-            text = part
-            continue
-        left, right = text[-1], part[0]
-        needs_space = (
-            (ASCII_WORD_CHAR.match(left) or ASCII_WORD_CHAR.match(right))
-            and left not in NO_SPACE_AROUND
-            and right not in NO_SPACE_AROUND
-        )
-        text += (" " if needs_space else "") + part
-    return text
-
-
-def join_paragraphs(lines: list[str], extra_starts: tuple[str, ...] = ()) -> str:
-    """把多行文字整理成以 \\n 分隔的段落；(a)(b) 條列與指定行首另起一段。"""
-    paragraphs: list[list[str]] = []
-    for line in lines:
-        starts_new = LIST_ITEM.match(line) or any(line.startswith(s) for s in extra_starts)
-        if not paragraphs or starts_new:
-            paragraphs.append([line])
-        else:
-            paragraphs[-1].append(line)
-    return "\n".join(join_wrapped(p) for p in paragraphs)
-
-
-def detect_refs(own_id: str, text: str) -> list[dict]:
-    """找出條文引用的附錄、其他要求與整個分項。"""
-    refs: list[dict] = []
-
-    def add(ref_type: str, ref_id: str) -> None:
-        ref = {"type": ref_type, "id": ref_id}
-        if ref not in refs:
-            refs.append(ref)
-
-    for match in re.finditer(r"附錄\s*([A-Z])", text):
-        add("appendix", match.group(1))
-    for match in re.finditer(r"(?<![\d.])(5\.\d\.\d(?:\.\d+)?)(?![\d.])", text):
-        ref_id = match.group(1)
-        if ref_id == own_id:
-            continue
-        add("req" if ref_id.count(".") == 3 else "item", ref_id)
-    return refs
-
-
 # ---- 擷取 -------------------------------------------------------------------
 
 
 def extract_dimension_descriptions(pdf: Path) -> dict[str, str]:
     """取出 4.1.1 的 (a)–(e) 構面說明，回傳 {構面名稱: 說明}。"""
-    lines = pdf_lines(pdf, PAGE_DIMENSIONS, PAGE_DIMENSIONS)
+    lines = pdf_lines(pdf, PAGE_DIMENSIONS, PAGE_DIMENSIONS, PAGE_HEADER)
     start = next(i for i, line in enumerate(lines) if LIST_ITEM.match(line))
     descriptions = {}
     for paragraph in join_paragraphs(lines[start:]).split("\n"):
@@ -319,57 +229,12 @@ def extract_body(pdf: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
         for item_id, _, body_name, _ in items:
             headings[body_name] = item_id
 
-    lines = pdf_lines(pdf, PAGE_BODY_FIRST, PAGE_BODY_LAST)
-
-    # 5.2.6 的內文標題過長被斷成兩行，先接回來才能辨識為標題
-    merged: list[str] = []
-    for line in lines:
-        if merged and join_wrapped([merged[-1], line]) in headings:
-            merged[-1] = join_wrapped([merged[-1], line])
-        else:
-            merged.append(line)
-
-    requirements: dict[str, list[str]] = {}
-    notes: dict[str, list[list[str]]] = {}
-    current: list[str] | None = None
-    current_item_id: str | None = None
-
-    for line in merged:
-        req_match = REQ_LINE.match(line)
-        # 只有編號屬於目前分項才是新條文的開頭；
-        # 否則是條文中引用其他條文編號時剛好落在行首（如 5.2.6.1 引用 5.4.1.2）
-        starts_requirement = (
-            req_match is not None
-            and current_item_id is not None
-            and req_match.group(1).startswith(current_item_id + ".")
-        )
-        if starts_requirement:
-            req_id = req_match.group(1)
-            if req_id in requirements:
-                log.error("條文編號重複出現：%s", req_id)
-                sys.exit(3)
-            current = [req_match.group(2)]
-            requirements[req_id] = current
-        elif line in headings:
-            current = None
-            current_item_id = headings[line]
-        elif line.startswith("5. 一般要求"):
-            current = None
-        elif line.startswith("備考：") and current_item_id is not None:
-            current = [line]
-            notes.setdefault(current_item_id, []).append(current)
-        elif current is not None:
-            current.append(line)
-        # 其餘為章節引言（如「本節詳盡載明…」），不屬於任何條文
-
-    return (
-        {req_id: join_paragraphs(parts) for req_id, parts in requirements.items()},
-        {item_id: [join_paragraphs(n) for n in group] for item_id, group in notes.items()},
-    )
+    lines = pdf_lines(pdf, PAGE_BODY_FIRST, PAGE_BODY_LAST, PAGE_HEADER)
+    return parse_body(lines, headings, note_prefix="備考：")
 
 
 def extract_appendix(pdf: Path, letter: str) -> dict:
-    lines = pdf_lines(pdf, PAGE_APPENDIX[letter], PAGE_APPENDIX[letter])
+    lines = pdf_lines(pdf, PAGE_APPENDIX[letter], PAGE_APPENDIX[letter], PAGE_HEADER)
     if lines[0] != f"附錄 {letter}":
         log.error("第 %d 頁不是附錄 %s：%r", PAGE_APPENDIX[letter], letter, lines[0])
         sys.exit(3)
@@ -390,10 +255,7 @@ def build(pdf: Path) -> dict:
         out_items = []
         for item_id, table_name, body_name, level_map in items:
             levels = {str(level): level_map.get(level, []) for level in (1, 2, 3)}
-            req_ids = sorted(
-                {req_id for ids in levels.values() for req_id in ids},
-                key=lambda value: [int(part) for part in value.split(".")],
-            )
+            req_ids = sorted({req_id for ids in levels.values() for req_id in ids}, key=sort_key)
             out_items.append(
                 {
                     "id": item_id,
@@ -445,35 +307,13 @@ def build(pdf: Path) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="由官方 PDF 產生 part1.json")
-    parser.add_argument("pdf", type=Path, help="TAICS TS-0014-1 v2.0:2021 官方 PDF 的路徑")
-    parser.add_argument(
-        "-o",
-        "--output",
-        type=Path,
-        default=Path(__file__).resolve().parent.parent / "src" / "data" / "part1.json",
+    return run_cli(
+        description="由官方 PDF 產生 part1.json",
+        pdf_help="TAICS TS-0014-1 v2.0:2021 官方 PDF 的路徑",
+        expected_sha256=EXPECTED_SHA256,
+        default_output=Path(__file__).resolve().parent.parent / "src" / "data" / "part1.json",
+        build=build,
     )
-    args = parser.parse_args()
-
-    if not args.pdf.is_file():
-        log.error("找不到 PDF：%s", args.pdf)
-        return 1
-
-    actual = sha256_of(args.pdf)
-    if actual != EXPECTED_SHA256:
-        log.error("SHA-256 不符，這不是已核對過的官方文件。")
-        log.error("  預期：%s", EXPECTED_SHA256)
-        log.error("  實際：%s", actual)
-        return 1
-    log.info("SHA-256 相符：%s", actual)
-
-    data = build(args.pdf)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
-    count = sum(len(i["requirements"]) for d in data["dimensions"] for i in d["items"])
-    log.info("已輸出 %s（%d 條要求、%d 個附錄）", args.output.name, count, len(data["appendices"]))
-    return 0
 
 
 if __name__ == "__main__":

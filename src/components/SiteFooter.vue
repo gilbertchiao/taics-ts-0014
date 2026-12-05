@@ -1,5 +1,6 @@
 <script setup>
 // 頁尾：來源、著作權、非官方聲明與侵權下架聯絡方式（只用 GitHub Issues，不放 email）
+// data 為 buildProfile 產生的檢視，documents 列出此檢視用到的所有來源文件
 import { ExternalLink, TriangleAlert } from '@lucide/vue';
 
 defineProps({
@@ -24,7 +25,10 @@ const ISSUES_URL = 'https://github.com/gilbertchiao/taics-ts-0014/issues';
       <div>
         <dt>內容出處</dt>
         <dd>
-          {{ data.docId }} {{ data.version }}《{{ data.title }}》，{{ data.publisher }}。
+          <span v-for="doc in data.documents" :key="doc.docId" class="document">
+            {{ doc.docId }} {{ doc.version }}《{{ doc.title }}》
+          </span>
+          {{ data.documents[0].publisher }}。
           <a :href="TAICS_PUBLISHING_URL" target="_blank" rel="noopener noreferrer">
             TAICS 出版資訊
             <ExternalLink :size="15" aria-hidden="true" />
@@ -50,7 +54,9 @@ const ISSUES_URL = 'https://github.com/gilbertchiao/taics-ts-0014/issues';
         <dt>來源確認</dt>
         <dd>
           條文由官方 PDF 擷取，檔案 SHA-256：
-          <code>{{ data.source.sha256 }}</code>
+          <span v-for="doc in data.documents" :key="doc.docId" class="document">
+            {{ doc.docId }}　<code>{{ doc.source.sha256 }}</code>
+          </span>
         </dd>
       </div>
     </dl>
@@ -100,6 +106,11 @@ a {
 }
 a svg {
   vertical-align: -0.1em;
+}
+
+/* 多份來源文件各佔一行 */
+.document {
+  display: block;
 }
 
 code {

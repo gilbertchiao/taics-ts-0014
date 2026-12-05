@@ -1,8 +1,16 @@
 // 測試共用：以 fs 讀取資料檔（避免依賴各執行環境對 JSON import 的支援差異）
 import { readFileSync } from 'node:fs';
 
+function load(file) {
+  return JSON.parse(readFileSync(new URL(`../src/data/${file}`, import.meta.url), 'utf8'));
+}
+
 export function loadPart1() {
-  return JSON.parse(readFileSync(new URL('../src/data/part1.json', import.meta.url), 'utf8'));
+  return load('part1.json');
+}
+
+export function loadPart2() {
+  return load('part2.json');
 }
 
 /** 深層複製，讓測試可以安全地改壞資料 */
