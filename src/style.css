@@ -1,0 +1,139 @@
+/* 全站樣式：紙本標準文件的閱讀感，字體適中略大 */
+
+:root {
+  color-scheme: light dark;
+
+  --bg: #f6f4ee;
+  --surface: #fffefb;
+  --surface-alt: #efece3;
+  --ink: #1d2327;
+  --ink-soft: #55606a;
+  --line: #d6d1c3;
+  --accent: #1f4e79;
+  --accent-soft: #e3ecf5;
+  --focus: #b4560a;
+
+  /* 三個安全等級各自的識別色（文字 / 底色） */
+  --l1: #17603f;
+  --l1-bg: #e1f1e8;
+  --l2: #8a5300;
+  --l2-bg: #fbeed3;
+  --l3: #9b2335;
+  --l3-bg: #f9e1e4;
+
+  --note: #6b4a00;
+  --note-bg: #fff6dc;
+
+  --font-body:
+    'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', 'Heiti TC', system-ui, sans-serif;
+  --font-title: 'Noto Serif TC', 'Songti TC', 'PMingLiU', serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --panel-width: min(30rem, 40vw);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15181b;
+    --surface: #1d2125;
+    --surface-alt: #262b30;
+    --ink: #e8e6e0;
+    --ink-soft: #a3acb4;
+    --line: #3a4148;
+    --accent: #8fbbe6;
+    --accent-soft: #24384c;
+    --focus: #f0a35a;
+
+    --l1: #7fd3a6;
+    --l1-bg: #173527;
+    --l2: #f0c26a;
+    --l2-bg: #3a2c0d;
+    --l3: #f29aa6;
+    --l3-bg: #42191f;
+
+    --note: #f0d58a;
+    --note-bg: #33290f;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 112.5%; /* 18px：適中略大 */
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  line-height: 1.7;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 等級標籤：三個等級共用的小圓角標示 */
+.level-tag {
+  display: inline-block;
+  padding: 0 0.55em;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+.level-tag[data-level='1'] {
+  color: var(--l1);
+  background: var(--l1-bg);
+}
+.level-tag[data-level='2'] {
+  color: var(--l2);
+  background: var(--l2-bg);
+}
+.level-tag[data-level='3'] {
+  color: var(--l3);
+  background: var(--l3-bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

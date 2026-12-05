@@ -1,0 +1,190 @@
+<script setup>
+// 主畫面：以「表 1 安全要求等級總表」為操作標的，畫面狀態與網址 hash 同步
+import { computed, onBeforeUnmount, onMounted, reactive } from 'vue';
+import part1 from './data/part1.json';
+import { buildIndex, countRequired } from './lib/standard.js';
+import { formatHash, parseHash } from './lib/route.js';
+import LevelSelector from './components/LevelSelector.vue';
+import SummaryTable from './components/SummaryTable.vue';
+import RequirementPanel from './components/RequirementPanel.vue';
+import SiteFooter from './components/SiteFooter.vue';
+
+const data = part1;
+const index = buildIndex(data);
+
+const state = reactive(parseHash(window.location.hash, index));
+
+const totalCount = index.reqs.size;
+const requiredCount = computed(() => countRequired(index, state.level));
+
+/** 更新狀態並寫回網址；網址才是唯一的狀態來源，方便分享連結與上一頁 */
+function navigate(patch) {
+  const next = { part: state.part, level: state.level, target: state.target, ...patch };
+  const hash = formatHash(next);
+  if (hash === window.location.hash) {
+    Object.assign(state, next);
+  } else {
+    window.location.hash = hash; // 觸發 hashchange，由 syncFromHash 更新畫面
+  }
+}
+
+function syncFromHash() {
+  Object.assign(state, parseHash(window.location.hash, index));
+}
+
+function onKeydown(event) {
+  if (event.key === 'Escape' && state.target) navigate({ target: null });
+}
+
+onMounted(() => {
+  window.addEventListener('hashchange', syncFromHash);
+  window.addEventListener('keydown', onKeydown);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('hashchange', syncFromHash);
+  window.removeEventListener('keydown', onKeydown);
+});
+</script>
+
+<template>
+  <div class="layout" :class="{ 'has-panel': state.target }">
+    <main class="main">
+      <header class="site-header">
+        <p class="doc-id">{{ data.docId }} {{ data.version }}</p>
+        <h1>影像監控系統資安標準<span class="part">第一部：一般要求</span></h1>
+        <p class="lead">
+          互動式檢視（非官方）。點選總表中的要求編號或分項名稱，查看完整內容；選擇安全等級可標示該等級需符合的全部要求（較高等級須先滿足較低等級）。
+        </p>
+      </header>
+
+      <LevelSelector
+        class="controls"
+        :level="state.level"
+        :required-count="requiredCount"
+        :total-count="totalCount"
+        @select="(level) => navigate({ level })"
+      />
+
+      <SummaryTable
+        :data="data"
+        :level="state.level"
+        :target="state.target"
+        @open="(target) => navigate({ target })"
+      />
+
+      <section class="dimensions" aria-labelledby="dimensions-heading">
+        <h2 id="dimensions-heading">安全構面說明</h2>
+        <dl>
+          <div v-for="dimension in data.dimensions" :key="dimension.id">
+            <dt>{{ dimension.name }}</dt>
+            <dd>{{ dimension.description }}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <SiteFooter :data="data" />
+    </main>
+
+    <div v-if="state.target" class="panel-slot">
+      <RequirementPanel
+        :index="index"
+        :level="state.level"
+        :target="state.target"
+        :source-notes="data.sourceNotes"
+        @open="(target) => navigate({ target })"
+        @close="navigate({ target: null })"
+      />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.main {
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 3rem;
+  transition: margin-right 0.2s ease;
+}
+
+/* 桌面：面板固定在右側，主內容讓出空間 */
+.has-panel .main {
+  margin-right: var(--panel-width);
+}
+
+.panel-slot {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: var(--panel-width);
+  z-index: 10;
+  box-shadow: -8px 0 24px rgb(0 0 0 / 0.08);
+}
+
+.site-header {
+  margin-bottom: 1.5rem;
+}
+
+.doc-id {
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  letter-spacing: 0.03em;
+}
+
+h1 {
+  font-family: var(--font-title);
+  font-size: clamp(1.6rem, 3.2vw, 2.3rem);
+  line-height: 1.3;
+}
+
+.part {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--accent);
+  font-size: 0.68em;
+}
+
+.lead {
+  max-width: 46rem;
+  margin-top: 0.7rem;
+  color: var(--ink-soft);
+}
+
+.controls {
+  margin-bottom: 1rem;
+}
+
+.dimensions {
+  margin-top: 2rem;
+}
+.dimensions h2 {
+  margin-bottom: 0.6rem;
+  font-family: var(--font-title);
+  font-size: 1.2rem;
+}
+.dimensions dl {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+}
+.dimensions dt {
+  font-weight: 700;
+}
+.dimensions dd {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+/* 窄螢幕：面板全寬覆蓋 */
+@media (max-width: 60rem) {
+  .has-panel .main {
+    margin-right: auto;
+  }
+  .panel-slot {
+    width: 100%;
+  }
+  .main {
+    padding: 1.25rem 1rem 2.5rem;
+  }
+}
+</style>

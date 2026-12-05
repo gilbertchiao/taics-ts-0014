@@ -1,0 +1,17 @@
+# Working / temporary directories（官方 PDF 放在 work/，不進版控）
+work/
+temp/
+tmp/
+
+# 建置與相依套件
+node_modules/
+dist/
+coverage/
+
+# 系統與編輯器雜項
+.DS_Store
+*.log
+__pycache__/
+
+# 瀏覽器自動化測試的暫存輸出
+.playwright-mcp/

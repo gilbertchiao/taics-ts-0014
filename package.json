@@ -1,0 +1,26 @@
+{
+  "name": "taics-ts-0014-viewer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TAICS TS-0014 影像監控系統資安標準的互動式檢視工具（非官方）",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run validate && vite build",
+    "preview": "vite preview",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
+    "validate": "node scripts/validate-data.js",
+    "format": "prettier --write \"src/**/*.{js,vue,css}\" \"tests/**/*.js\" \"scripts/**/*.js\" \"*.{js,json}\""
+  },
+  "dependencies": {
+    "@lucide/vue": "^1.88.0",
+    "vue": "^3.5.47"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.1",
+    "jest": "^30.5.2",
+    "prettier": "^3.10.2",
+    "vite": "^8.4.1"
+  }
+}
