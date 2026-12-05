@@ -4,9 +4,13 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { validateData, validateOverlay } from '../src/lib/validateData.js';
 
-const FILES = ['part1.json', 'part2.json'];
+const FILES = ['part1.json', 'part2.json', 'part3.json', 'part4.json'];
 // 疊加關係：[基礎文件, 疊加文件]
-const OVERLAYS = [['part1.json', 'part2.json']];
+const OVERLAYS = [
+  ['part1.json', 'part2.json'],
+  ['part1.json', 'part3.json'],
+  ['part1.json', 'part4.json'],
+];
 
 const loaded = new Map();
 

@@ -170,7 +170,8 @@ watch(
 
         <!-- 被選取的那一條要求 -->
         <section v-if="view.main" class="main-req" :class="{ dimmed: isDimmed(view.main.key) }">
-          <p class="text main-text">{{ view.main.text }}</p>
+          <p v-if="view.main.missingInBody" class="missing">（原文內文沒有這一條的內容）</p>
+          <p v-else class="text main-text">{{ view.main.text }}</p>
           <p v-if="isDimmed(view.main.key)" class="hint">
             此條屬於較高等級，不在目前選定的 {{ level }} 級範圍內。
           </p>
@@ -228,7 +229,8 @@ watch(
                     {{ lv }} 級
                   </span>
                 </span>
-                <span class="text">{{ req.text }}</span>
+                <span v-if="req.missingInBody" class="missing">（原文內文沒有這一條的內容）</span>
+                <span v-else class="text">{{ req.text }}</span>
               </button>
             </li>
           </ul>
@@ -331,6 +333,11 @@ watch(
   display: flex;
   flex-direction: column;
   gap: 0.8rem;
+}
+
+.missing {
+  color: var(--ink-soft);
+  font-style: italic;
 }
 
 .body-name {

@@ -4,8 +4,10 @@ import { computed, onBeforeUnmount, onMounted, reactive } from 'vue';
 import { Info } from '@lucide/vue';
 import part1 from './data/part1.json';
 import part2 from './data/part2.json';
+import part3 from './data/part3.json';
+import part4 from './data/part4.json';
 import { buildIndex, countRequired, targetExists } from './lib/standard.js';
-import { buildProfile } from './lib/profile.js';
+import { buildProfile, toChinese } from './lib/profile.js';
 import { formatHash, parseHash } from './lib/route.js';
 import ProfileSelector from './components/ProfileSelector.vue';
 import LevelSelector from './components/LevelSelector.vue';
@@ -13,10 +15,12 @@ import SummaryTable from './components/SummaryTable.vue';
 import RequirementPanel from './components/RequirementPanel.vue';
 import SiteFooter from './components/SiteFooter.vue';
 
-// 檢視：1 = 一般要求（第一部），2 = 網路攝影機（第一部＋第二部）
+// 檢視：1 = 一般要求（第一部）；2–4 = 各裝置（第一部＋該裝置的那一部）
 const profiles = {
   1: buildProfile(part1),
   2: buildProfile(part1, part2),
+  3: buildProfile(part1, part3),
+  4: buildProfile(part1, part4),
 };
 const indexes = Object.fromEntries(
   Object.entries(profiles).map(([id, profile]) => [id, buildIndex(profile)]),
@@ -109,7 +113,12 @@ onBeforeUnmount(() => {
         <h2 id="dimensions-heading">安全構面說明</h2>
         <dl>
           <div v-for="dimension in profile.dimensions" :key="dimension.id">
-            <dt>{{ dimension.name }}</dt>
+            <dt>
+              {{ dimension.name }}
+              <span v-if="dimension.descriptionPart !== profile.basePart" class="part-tag">
+                第{{ toChinese(dimension.descriptionPart) }}部
+              </span>
+            </dt>
             <dd>{{ dimension.description }}</dd>
           </div>
         </dl>
@@ -220,6 +229,15 @@ h1 {
   margin: 0;
 }
 .dimensions dt {
+  font-weight: 700;
+}
+.part-tag {
+  margin-left: 0.3rem;
+  padding: 0 0.4em;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  color: var(--accent);
+  font-size: 0.8rem;
   font-weight: 700;
 }
 .dimensions dd {

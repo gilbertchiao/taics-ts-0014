@@ -81,7 +81,12 @@ export function validateData(data) {
         } else if (!listedInTable.has(req.id)) {
           errors.push(`條文 ${req.id} 未列於總表任何等級`);
         }
-        if (!isNonEmptyString(req.text)) errors.push(`條文 ${req.id} 內容為空`);
+        // missingInBody：原文總表列有此編號、內文卻沒有這一條，照實收錄為空白條文
+        if (req.missingInBody) {
+          if (isNonEmptyString(req.text)) errors.push(`條文 ${req.id} 標為內文缺漏，卻有內容`);
+        } else if (!isNonEmptyString(req.text)) {
+          errors.push(`條文 ${req.id} 內容為空`);
+        }
 
         for (const ref of req.refs ?? []) {
           if (!REF_TYPES.includes(ref.type) || !refExists(ref)) {

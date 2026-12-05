@@ -64,6 +64,7 @@ export function buildProfile(base, overlay = null) {
     id: dimension.id,
     name: dimension.name,
     description: dimension.description ?? '',
+    descriptionPart: basePart, // 說明文字出自哪一部
     items: dimension.items.map((item) => cloneItem(item, basePart, basePart)),
   }));
   const sourceNotes = withKeys(base.sourceNotes, basePart, basePart);
@@ -93,9 +94,15 @@ export function buildProfile(base, overlay = null) {
         id: overlayDimension.id,
         name: overlayDimension.name,
         description: overlayDimension.description ?? '',
+        descriptionPart: part,
         items: [],
       };
       dimensions.push(dimension);
+    } else if (overlayDimension.description) {
+      // 疊加文件對既有構面有自己的說明（用語針對該裝置）時，採用它並標明出處；
+      // 沒有說明的文件（如第二部直接引用第一部）則沿用基礎文件的說明
+      dimension.description = overlayDimension.description;
+      dimension.descriptionPart = part;
     }
 
     for (const overlayItem of overlayDimension.items) {
@@ -126,12 +133,7 @@ export function buildProfile(base, overlay = null) {
     }
   }
 
-  sourceNotes.push(
-    ...withKeys(overlay.sourceNotes, part, basePart).filter(
-      // 名稱出入已由上面的自動註記涵蓋，避免同一分項重複兩則
-      (entry) => entry.target.type !== 'item',
-    ),
-  );
+  sourceNotes.push(...withKeys(overlay.sourceNotes, part, basePart));
 
   return {
     id: part,

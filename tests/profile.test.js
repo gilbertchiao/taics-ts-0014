@@ -209,6 +209,11 @@ describe('網路攝影機檢視（第一部＋第二部）', () => {
     ]);
   });
 
+  test('第二部沒有自己的構面說明，沿用第一部', () => {
+    expect(profile.dimensions.every((dimension) => dimension.descriptionPart === 1)).toBe(true);
+    expect(profile.dimensions[4].description).toContain('影像監控裝置之隱私');
+  });
+
   test('附錄沿用第一部', () => {
     expect([...index.appendices.keys()]).toEqual(['A', 'B', 'C']);
   });

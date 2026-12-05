@@ -174,6 +174,180 @@ def parse_body(
     )
 
 
+# ---- 疊加文件（第二至四部）共用的擷取 --------------------------------------
+
+# 「產品須依循「TAICS TS-0014-1 …第一部：一般要求」第 5.1.1 節之要求。」
+FOLLOWS_BASE = re.compile(r"^產品須依循「TAICS TS-0014-1 .+」第 (5\.\d\.\d) 節之要求。$")
+
+# 參考資料 [1]：原文所依據的第一部版本
+CITED_BASE = re.compile(r"^\[1\]\s*(TAICS TS-0014-1 v[\d.]+[:：]\d{4})")
+
+DIMENSION_DESCRIPTION = re.compile(r"^\([a-z]\)\s*([^：]+)：(.*)$")
+
+
+def extract_cited_base(pdf: Path, page: int, page_header: str) -> str:
+    """取出參考資料 [1] 所列的第一部版本（例：TAICS TS-0014-1 v1.0：2018）。"""
+    for line in pdf_lines(pdf, page, page, page_header):
+        match = CITED_BASE.match(line)
+        if match:
+            return match.group(1)
+    log.error("第 %d 頁找不到參考資料 [1]", page)
+    sys.exit(3)
+
+
+def extract_overlay_dimension_descriptions(pdf: Path, page: int, page_header: str) -> dict[str, str]:
+    """取出 4.1.1 的構面說明，回傳 {構面名稱: 說明}。原文的 (a)(b) 標號有誤植，不採用。"""
+    lines = pdf_lines(pdf, page, page, page_header)
+    try:
+        start = next(i for i, line in enumerate(lines) if LIST_ITEM.match(line))
+    except StopIteration:
+        log.error("第 %d 頁找不到構面說明", page)
+        sys.exit(3)
+    end = next(
+        (i for i, line in enumerate(lines) if i > start and line.startswith("安全要求分項")),
+        len(lines),
+    )
+    descriptions = {}
+    for paragraph in join_paragraphs(lines[start:end]).split("\n"):
+        match = DIMENSION_DESCRIPTION.match(paragraph)
+        if match:
+            descriptions[match.group(1).strip()] = match.group(2).strip()
+    return descriptions
+
+
+def build_overlay(pdf: Path, cfg: dict) -> dict:
+    """依設定擷取一份疊加文件（第二至四部）。
+
+    這些文件的條文多數是「產品須依循第一部第 5.x.x 節之要求」，其餘為新增要求：
+      - 「依循第一部」的條文標上 baseRef，不列入等級欄位（原文總表該格為「-」）。
+      - 新增要求依 cfg["table"] 的配置列入等級欄位。
+      - cfg["missing_in_body"] 列出「總表有、內文沒有」的編號，以空白條文加上
+        missingInBody 標記收錄，照實反映原文的出入。
+
+    cfg 的欄位見各部腳本（extract-part2.py 等）。
+    """
+    page_header = cfg["page_header"]
+    missing_in_body = set(cfg.get("missing_in_body", ()))
+
+    headings: dict[str, str | None] = {name: None for name in cfg["dimension_headings"]}
+    for _, _, items in cfg["table"]:
+        for item_id, _, body_name, _ in items:
+            headings[body_name] = item_id
+
+    lines = pdf_lines(pdf, cfg["page_body_first"], cfg["page_body_last"], page_header)
+    requirement_text, notes = parse_body(lines, headings, note_prefix=cfg["note_prefix"])
+
+    descriptions = {}
+    if cfg.get("page_dimensions"):
+        descriptions = extract_overlay_dimension_descriptions(
+            pdf, cfg["page_dimensions"], page_header
+        )
+
+    known_items = {item_id for _, _, items in cfg["table"] for item_id, _, _, _ in items}
+    orphans = sorted(r for r in requirement_text if r.rsplit(".", 1)[0] not in known_items)
+    if orphans:
+        log.error("內文條文不屬於任何已設定的分項：%s", ", ".join(orphans))
+        sys.exit(3)
+
+    dimensions = []
+    for dim_id, dim_name, items in cfg["table"]:
+        out_items = []
+        for item_id, table_name, body_name, level_map in items:
+            levels = {str(level): level_map.get(level, []) for level in (1, 2, 3)}
+            listed = {req_id for ids in levels.values() for req_id in ids}
+            in_body = {r for r in requirement_text if r.rsplit(".", 1)[0] == item_id}
+
+            absent = listed - in_body
+            unexpected = sorted(absent - missing_in_body)
+            if unexpected:
+                log.error("總表列出但內文找不到：%s", ", ".join(unexpected))
+                sys.exit(3)
+
+            requirements = []
+            for req_id in sorted(in_body | absent, key=sort_key):
+                if req_id in absent:
+                    requirements.append(
+                        {"id": req_id, "text": "", "refs": [], "missingInBody": True}
+                    )
+                    continue
+
+                text = requirement_text[req_id]
+                follows = FOLLOWS_BASE.match(text)
+                if follows:
+                    # 依循第一部：不屬於新增要求，也不應出現在等級欄位
+                    if req_id in listed:
+                        log.error("%s 是「依循第一部」的條文，卻列在等級欄位", req_id)
+                        sys.exit(3)
+                    requirements.append(
+                        {
+                            "id": req_id,
+                            "text": text,
+                            "refs": [],
+                            "baseRef": {"part": 1, "item": follows.group(1)},
+                        }
+                    )
+                else:
+                    requirements.append(
+                        {"id": req_id, "text": text, "refs": detect_refs(req_id, text)}
+                    )
+
+            out_items.append(
+                {
+                    "id": item_id,
+                    "tableName": table_name,
+                    "bodyName": body_name,
+                    "levels": levels,
+                    "requirements": requirements,
+                    "notes": notes.get(item_id, []),
+                }
+            )
+
+        dimension = {"id": dim_id, "name": dim_name, "items": out_items}
+        if dim_name in descriptions:
+            dimension["description"] = descriptions[dim_name]
+        dimensions.append(dimension)
+
+    unused = sorted(missing_in_body - {r["id"] for d in dimensions for i in d["items"] for r in i["requirements"] if r.get("missingInBody")})
+    if unused:
+        log.error("設定為內文缺漏的編號其實存在於內文或未列於總表：%s", ", ".join(unused))
+        sys.exit(3)
+
+    return {
+        "part": cfg["part"],
+        "docId": cfg["doc_id"],
+        "version": cfg["version"],
+        "title": cfg["title"],
+        "device": cfg["device"],
+        "basePart": 1,
+        "citedBase": extract_cited_base(pdf, cfg["page_references"], page_header),
+        "publisher": "台灣資通產業標準協會 (TAICS)",
+        "copyright": "此文件之著作權歸經濟部工業局所有。",
+        "source": {
+            "url": cfg["source_url"],
+            "sha256": cfg["sha256"],
+            "retrievedAt": cfg["retrieved_at"],
+        },
+        "dimensions": dimensions,
+        "appendices": [],
+        "sourceNotes": cfg["source_notes"],
+    }
+
+
+def run_overlay_cli(cfg: dict, script_path: str) -> int:
+    """疊加文件腳本的進入點。"""
+    part = cfg["part"]
+    return run_cli(
+        description=f"由官方 PDF 產生 part{part}.json",
+        pdf_help=f"{cfg['doc_id']} {cfg['version']} 官方 PDF 的路徑",
+        expected_sha256=cfg["sha256"],
+        default_output=Path(script_path).resolve().parent.parent
+        / "src"
+        / "data"
+        / f"part{part}.json",
+        build=lambda pdf: build_overlay(pdf, cfg),
+    )
+
+
 def run_cli(
     description: str,
     pdf_help: str,

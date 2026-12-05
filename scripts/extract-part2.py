@@ -13,11 +13,9 @@
 附錄 A（各標準規範對照表）不收錄。
 """
 
-import re
 import sys
-from pathlib import Path
 
-from taics_extract import detect_refs, log, parse_body, pdf_lines, run_cli, sort_key
+from taics_extract import run_overlay_cli
 
 # ---- 來源資訊 ---------------------------------------------------------------
 
@@ -101,121 +99,29 @@ DIMENSION_BODY_HEADINGS = [
     "隱私保護要求",
 ]
 
-# 「產品須依循「TAICS TS-0014-1 …第一部：一般要求」第 5.1.1 節之要求。」
-FOLLOWS_BASE = re.compile(r"^產品須依循「TAICS TS-0014-1 .+」第 (5\.\d\.\d) 節之要求。$")
-
-# 參考資料 [1]：第二部原文所依據的第一部版本
-CITED_BASE = re.compile(r"^\[1\]\s*(TAICS TS-0014-1 v[\d.]+[:：]\d{4})")
-
-SOURCE_NOTES = [
-    {
-        "target": {"type": "item", "id": "5.3.2"},
-        "note": "第二部的分項名稱在總表為「通訊介面的安全設置」，內文標題為「通訊協定與設置安全」。",
-    },
-    {
-        "target": {"type": "item", "id": "5.3.3"},
-        "note": "第二部的分項名稱在總表為「通訊協定安全」，內文標題為「Wi-Fi 通訊安全」。",
-    },
-]
+# 分項名稱與第一部的出入（以及本文件總表與內文標題的出入）由檢視自動加註，
+# 這裡只記錄其他需要提醒之處
+SOURCE_NOTES = []
 
 
-def extract_cited_base(pdf: Path) -> str:
-    """取出參考資料 [1] 所列的第一部版本（例：TAICS TS-0014-1 v1.0：2018）。"""
-    for line in pdf_lines(pdf, PAGE_REFERENCES, PAGE_REFERENCES, PAGE_HEADER):
-        match = CITED_BASE.match(line)
-        if match:
-            return match.group(1)
-    log.error("第 %d 頁找不到參考資料 [1]", PAGE_REFERENCES)
-    sys.exit(3)
-
-
-def build(pdf: Path) -> dict:
-    headings: dict[str, str | None] = {name: None for name in DIMENSION_BODY_HEADINGS}
-    for _, _, items in TABLE:
-        for item_id, _, body_name, _ in items:
-            headings[body_name] = item_id
-
-    lines = pdf_lines(pdf, PAGE_BODY_FIRST, PAGE_BODY_LAST, PAGE_HEADER)
-    requirement_text, notes = parse_body(lines, headings, note_prefix="備註：")
-
-    dimensions = []
-    for dim_id, dim_name, items in TABLE:
-        out_items = []
-        for item_id, table_name, body_name, level_map in items:
-            levels = {str(level): level_map.get(level, []) for level in (1, 2, 3)}
-            listed = {req_id for ids in levels.values() for req_id in ids}
-
-            requirements = []
-            for req_id in sorted(
-                (r for r in requirement_text if r.startswith(item_id + ".")), key=sort_key
-            ):
-                text = requirement_text[req_id]
-                follows = FOLLOWS_BASE.match(text)
-                if follows:
-                    # 依循第一部：不屬於新增要求，也不應出現在等級欄位
-                    if req_id in listed:
-                        log.error("%s 是「依循第一部」的條文，卻列在等級欄位", req_id)
-                        sys.exit(3)
-                    requirements.append(
-                        {
-                            "id": req_id,
-                            "text": text,
-                            "refs": [],
-                            "baseRef": {"part": 1, "item": follows.group(1)},
-                        }
-                    )
-                else:
-                    requirements.append(
-                        {"id": req_id, "text": text, "refs": detect_refs(req_id, text)}
-                    )
-
-            missing = sorted(listed - {r["id"] for r in requirements})
-            if missing:
-                log.error("總表列出但內文找不到：%s", ", ".join(missing))
-                sys.exit(3)
-
-            out_items.append(
-                {
-                    "id": item_id,
-                    "tableName": table_name,
-                    "bodyName": body_name,
-                    "levels": levels,
-                    "requirements": requirements,
-                    "notes": notes.get(item_id, []),
-                }
-            )
-        dimensions.append({"id": dim_id, "name": dim_name, "items": out_items})
-
-    return {
-        "part": 2,
-        "docId": "TAICS TS-0014-2",
-        "version": "v2.0:2018",
-        "title": "影像監控系統資安標準-第二部：網路攝影機",
-        "device": "網路攝影機",
-        "basePart": 1,
-        "citedBase": extract_cited_base(pdf),
-        "publisher": "台灣資通產業標準協會 (TAICS)",
-        "copyright": "此文件之著作權歸經濟部工業局所有。",
-        "source": {
-            "url": SOURCE_URL,
-            "sha256": EXPECTED_SHA256,
-            "retrievedAt": RETRIEVED_AT,
-        },
-        "dimensions": dimensions,
-        "appendices": [],
-        "sourceNotes": SOURCE_NOTES,
-    }
-
-
-def main() -> int:
-    return run_cli(
-        description="由官方 PDF 產生 part2.json",
-        pdf_help="TAICS TS-0014-2 v2.0:2018 官方 PDF 的路徑",
-        expected_sha256=EXPECTED_SHA256,
-        default_output=Path(__file__).resolve().parent.parent / "src" / "data" / "part2.json",
-        build=build,
-    )
-
+CONFIG = {
+    "part": 2,
+    "doc_id": "TAICS TS-0014-2",
+    "version": "v2.0:2018",
+    "title": "影像監控系統資安標準-第二部：網路攝影機",
+    "device": "網路攝影機",
+    "source_url": SOURCE_URL,
+    "sha256": EXPECTED_SHA256,
+    "retrieved_at": RETRIEVED_AT,
+    "page_header": PAGE_HEADER,
+    "page_body_first": PAGE_BODY_FIRST,
+    "page_body_last": PAGE_BODY_LAST,
+    "page_references": PAGE_REFERENCES,
+    "table": TABLE,
+    "dimension_headings": DIMENSION_BODY_HEADINGS,
+    "note_prefix": "備註：",
+    "source_notes": SOURCE_NOTES,
+}
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run_overlay_cli(CONFIG, __file__))

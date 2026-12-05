@@ -13,6 +13,14 @@ export function loadPart2() {
   return load('part2.json');
 }
 
+export function loadPart3() {
+  return load('part3.json');
+}
+
+export function loadPart4() {
+  return load('part4.json');
+}
+
 /** 深層複製，讓測試可以安全地改壞資料 */
 export function clone(value) {
   return JSON.parse(JSON.stringify(value));
