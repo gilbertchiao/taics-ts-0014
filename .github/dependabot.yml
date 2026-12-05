@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # 每月檢查一次，並把同批次的更新合併成單一 PR，降低 PR 噪音
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      all-dependencies:
+        patterns:
+          - "*"
