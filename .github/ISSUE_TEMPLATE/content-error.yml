@@ -1,0 +1,43 @@
+name: 條文內容錯誤
+description: 本站顯示的條文、總表或等級配置與官方 PDF 不一致
+title: '[內容] '
+labels: ['content']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感謝回報。本站內容由官方 PDF 擷取而來，請協助指出與原文不一致的地方。
+        若是 TS-0014 標準本身的問題，請洽發行單位台灣資通產業標準協會。
+  - type: dropdown
+    id: part
+    attributes:
+      label: 哪一部文件
+      options:
+        - 第一部：一般要求
+        - 第二部：網路攝影機
+        - 第三部：影像錄影機
+        - 第四部：網路儲存裝置
+        - 不確定
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: 位置
+      description: 要求編號、分項或附錄，也可以貼上本站的網址
+      placeholder: 例：5.2.7.2，或 https://gilbertchiao.github.io/taics-ts-0014/#/p3/level/2
+    validations:
+      required: true
+  - type: textarea
+    id: shown
+    attributes:
+      label: 本站顯示的內容
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 官方 PDF 的內容
+      description: 請註明 PDF 的頁碼，方便核對
+    validations:
+      required: true

@@ -1,0 +1,39 @@
+name: 侵權告知／下架請求
+description: 本站內容涉及著作權或其他權利，請求修改或下架
+title: '[下架] '
+labels: ['takedown']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        本站為非官方的檢視工具，條文著作權屬原權利人。收到告知後會盡速處理。
+        **此表單的內容是公開的**，請勿填寫不便公開的個人資料或聯絡方式；需要進一步聯繫時會在此 issue 中回覆。
+  - type: textarea
+    id: content
+    attributes:
+      label: 涉及的內容
+      description: 請指出是哪些內容（網址、檔案或範圍）
+    validations:
+      required: true
+  - type: textarea
+    id: basis
+    attributes:
+      label: 權利依據
+      description: 您與該內容的關係（例如權利人或其代表），以及主張的依據
+    validations:
+      required: true
+  - type: dropdown
+    id: request
+    attributes:
+      label: 希望的處理方式
+      options:
+        - 移除指定內容
+        - 整個網站下架
+        - 修改或加註
+        - 其他（請於下方說明）
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: 補充說明

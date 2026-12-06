@@ -1,0 +1,6 @@
+# 功能建議與一般程式錯誤可直接開空白 issue
+blank_issues_enabled: true
+contact_links:
+  - name: 回報安全弱點
+    url: https://github.com/gilbertchiao/taics-ts-0014/security/advisories/new
+    about: 安全弱點請私下回報，不要開公開的 issue。詳見 SECURITY.md。

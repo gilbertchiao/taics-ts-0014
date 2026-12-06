@@ -103,6 +103,10 @@ tests/                     Jest 測試
 docs/                      設計文件與實作計畫
 ```
 
+## 安全性
+
+發現安全弱點時，請依 [SECURITY.md](SECURITY.md) 的說明私下回報，不要開公開的 issue。
+
 ## 授權
 
 程式碼採 [MIT License](LICENSE)。授權範圍**不包含**標準條文內容（`src/data/` 內的條文文字），其著作權歸原權利人所有。
