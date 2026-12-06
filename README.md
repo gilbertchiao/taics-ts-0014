@@ -107,6 +107,14 @@ docs/                      設計文件與實作計畫
 
 發現安全弱點時，請依 [SECURITY.md](SECURITY.md) 的說明私下回報，不要開公開的 issue。
 
+## 參與貢獻
+
+歡迎回報條文錯誤或提出改進，請先閱讀 [CONTRIBUTING.md](CONTRIBUTING.md) 與[行為準則](CODE_OF_CONDUCT.md)。
+
 ## 授權
 
-程式碼採 [MIT License](LICENSE)。授權範圍**不包含**標準條文內容（`src/data/` 內的條文文字），其著作權歸原權利人所有。
+程式碼採 [MIT License](LICENSE)。
+
+**適用範圍**：MIT 授權僅適用於本專案的程式碼。`src/data/` 內所收錄的 TAICS TS-0014《影像監控系統資安標準》條文文字**不在**授權範圍內，其著作權歸原權利人（經濟部工業局）所有。
+
+This license covers the source code of this project only. The text of the TAICS TS-0014 standard reproduced under `src/data/` is NOT covered by this license; its copyright remains with the original rights holder.

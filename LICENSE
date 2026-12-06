@@ -19,15 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-適用範圍說明（Scope notice）
-
-本授權僅適用於本專案的程式碼。src/data/ 內所收錄的 TAICS TS-0014
-《影像監控系統資安標準》條文文字不在本授權範圍內，其著作權歸原權利人
-（經濟部工業局）所有。
-
-This license covers the source code of this project only. The text of the
-TAICS TS-0014 standard reproduced under src/data/ is NOT covered by this
-license; its copyright remains with the original rights holder.
