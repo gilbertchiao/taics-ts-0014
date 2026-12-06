@@ -9,3 +9,13 @@ updates:
       all-dependencies:
         patterns:
           - "*"
+
+  # GitHub Actions 的版本更新（部署流程使用的 actions）
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      all-dependencies:
+        patterns:
+          - "*"

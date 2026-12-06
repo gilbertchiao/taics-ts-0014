@@ -1,0 +1,84 @@
+# 測試、建置，並在打版本標籤時部署到 GitHub Pages
+# - push 到 main、pull request（含 Dependabot）：只做檢查與建置，不部署
+# - push 版本標籤 vX.Y.Z（例：v1.0.0）：檢查 + 建置 + 部署；標籤必須打在 main 上的 commit
+# - 手動執行（Actions 頁面）：選擇版本標籤執行才會部署，選分支只做檢查
+name: CI and deploy
+
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  pull_request:
+  workflow_dispatch:
+
+# 預設只給讀取權限；部署所需的權限只開給 deploy job
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test and build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # 需要完整歷史才能判斷標籤是否在 main 上
+
+      # 只部署 main 上的 commit：標籤若打在其他分支的 commit，在這裡就失敗，不會進到部署
+      - name: Verify tag is on main
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          git fetch --no-tags origin main
+          if git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "標籤 $GITHUB_REF_NAME 所在的 commit 在 main 上，繼續。"
+          else
+            echo "::error::標籤 $GITHUB_REF_NAME 所在的 commit 不在 main 上，不部署。"
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Run tests
+        run: npm test
+
+      # build 會先執行 validate（總表與條文的一致性檢查），失敗就不會產生網站
+      - name: Build
+        run: npm run build
+
+      - name: Upload Pages artifact
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    # 只有版本標籤會部署；github-pages 環境也設定為只接受 v*.*.* 標籤，雙重把關
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write # 發布到 Pages
+      id-token: write # 驗證部署來源
+    # 同一時間只跑一個部署；後來的排隊，不中斷進行中的部署
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

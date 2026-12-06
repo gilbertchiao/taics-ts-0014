@@ -2,6 +2,8 @@
 
 以「表 1 安全要求等級總表」為主畫面，查閱 TAICS TS-0014《影像監控系統資安標準》各安全等級、各安全要求分項的完整內容。
 
+網站：<https://gilbertchiao.github.io/taics-ts-0014/>
+
 - 點選總表中的要求編號（如 `5.2.3.3`）或分項名稱，查看條文全文、同分項的其他要求、備考與引用的附錄。
 - 選擇安全等級後，以累進方式標示該等級需符合的全部要求（選 2 級即包含 1 級與 2 級）。
 - 選擇裝置類型：「一般要求」只看第一部；「網路攝影機」「影像錄影機」「網路儲存裝置」為第一部的全部要求，加上該裝置那一部新增的要求（標示出自第幾部）。
@@ -74,6 +76,19 @@ npm run validate   # 檢查總表與條文是否一致
 npm run build      # 建置到 dist/
 npm run format     # Prettier 格式化
 ```
+
+### 部署
+
+GitHub Actions（`.github/workflows/deploy.yml`）在 push 到 `main` 與 pull request 時只做檢查：格式、測試、資料檢查與建置。
+
+**打版本標籤才會部署到 GitHub Pages**：
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+標籤格式為 `vX.Y.Z`，且必須打在 `main` 上的 commit；打在其他分支的 commit 上會在檢查階段失敗，不會部署。`github-pages` 部署環境也設定為只接受這種標籤，從分支無法部署。
 
 ### 專案結構
 
